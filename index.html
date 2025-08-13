@@ -263,6 +263,8 @@
                             center: { lat: 25.037537, lng: 121.564376 } // Taipei
                         }
                     );
+					
+					this.map.addLayer(defaultLayers.vector.traffic.map);
 
                     // Enable map interaction
                     this.behavior = new H.mapevents.Behavior(new H.mapevents.MapEvents(this.map));
