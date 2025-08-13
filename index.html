@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HERE Maps Flexible Polyline Editor</title>
+    <script type="text/javascript" src="https://js.api.here.com/v3/3.1/mapsjs-core.js"></script>
+    <script type="text/javascript" src="https://js.api.here.com/v3/3.1/mapsjs-service.js"></script>
+    <script type="text/javascript" src="https://js.api.here.com/v3/3.1/mapsjs-mapevents.js"></script>
+    <script type="text/javascript" src="https://js.api.here.com/v3/3.1/mapsjs-ui.js"></script>
+    <link rel="stylesheet" type="text/css" href="https://js.api.here.com/v3/3.1/mapsjs-ui.css" />
+    <style>
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #f5f5f5;
+        }
+        
+        .container {
+            display: flex;
+            height: 100vh;
+        }
+        
+        .sidebar {
+            width: 350px;
+            background: white;
+            border-right: 1px solid #ddd;
+            overflow-y: auto;
+            padding: 20px;
+            box-shadow: 2px 0 5px rgba(0,0,0,0.1);
+        }
+        
+        .map-container {
+            flex: 1;
+            position: relative;
+        }
+        
+        #mapContainer {
+            width: 100%;
+            height: 100%;
+            background-color: #ccc;
+        }
+        
+        .control-group {
+            margin-bottom: 20px;
+            padding: 15px;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            background: #fafafa;
+        }
+        
+        .control-group h3 {
+            margin: 0 0 10px 0;
+            color: #333;
+            font-size: 16px;
+        }
+        
+        .button {
+            background: #00afaa;
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px 5px 5px 0;
+            font-size: 14px;
+            transition: background 0.2s;
+        }
+        
+        .button:hover {
+            background: #008a86;
+        }
+        
+        .button.secondary {
+            background: #666;
+        }
+        
+        .button.secondary:hover {
+            background: #555;
+        }
+        
+        .button.danger {
+            background: #e74c3c;
+        }
+        
+        .button.danger:hover {
+            background: #c0392b;
+        }
+        
+        textarea, input[type="text"] {
+            width: 100%;
+            box-sizing: border-box;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            padding: 10px;
+            font-family: monospace;
+            font-size: 12px;
+            resize: vertical;
+        }
+        
+        textarea {
+            height: 100px;
+        }
+        
+        .coordinates-list {
+            max-height: 200px;
+            overflow-y: auto;
+            background: white;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            padding: 10px;
+            margin-top: 10px;
+        }
+        
+        .coordinate-item {
+            padding: 5px;
+            border-bottom: 1px solid #eee;
+            font-size: 12px;
+            font-family: monospace;
+        }
+        
+        .coordinate-item:last-child {
+            border-bottom: none;
+        }
+        
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+        
+        .status.success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        
+        .precision-control {
+            margin: 10px 0;
+        }
+        
+        .precision-control label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        
+        .precision-control input {
+            width: 60px;
+        }
+        
+        .mode-indicator {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: rgba(0, 175, 170, 0.9);
+            color: white;
+            padding: 8px 12px;
+            border-radius: 5px;
+            font-size: 12px;
+            z-index: 1000;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="sidebar">
+            <h2 style="margin-top: 0; color: #00afaa;">Flexible Polyline Editor</h2>
+            
+            <div class="control-group">
+                <h3>模式控制</h3>
+                <button class="button" id="drawModeBtn" onclick="MapApp.setMode('draw')">繪製模式</button>
+                <button class="button secondary" id="panModeBtn" onclick="MapApp.setMode('pan')">平移模式</button>
+            </div>
+            
+            <div class="control-group">
+                <h3>座標列表 (<span id="pointCount">0</span> 點)</h3>
+                <div class="coordinates-list" id="coordinatesList"></div>
+                <button class="button danger" onclick="MapApp.clearPoints()">清除所有點</button>
+            </div>
+            
+            <div class="control-group">
+                <h3>編碼設定</h3>
+                <div class="precision-control">
+                    <label>精度 (小數位數):</label>
+                    <input type="number" id="precisionInput" value="5" min="0" max="11">
+                </div>
+                <button class="button" onclick="MapApp.encodePolyline()">編碼為 Flexible Polyline</button>
+            </div>
+            
+            <div class="control-group">
+                <h3>Flexible Polyline</h3>
+                <textarea id="polylineOutput" placeholder="編碼結果將顯示在這裡..."></textarea>
+                <button class="button" onclick="MapApp.copyToClipboard()">複製</button>
+            </div>
+            
+            <div class="control-group">
+                <h3>解碼</h3>
+                <textarea id="polylineInput" placeholder="貼上 Flexible Polyline 字串來解碼..."></textarea>
+                <button class="button" onclick="MapApp.decodePolyline()">解碼並顯示</button>
+            </div>
+            
+            <div id="statusDiv"></div>
+        </div>
+        
+        <div class="map-container">
+            <div id="mapContainer"></div>
+            <div class="mode-indicator" id="modeIndicator">繪製模式</div>
+        </div>
+    </div>
+
+    <script>
+        // MapApp namespace to avoid variable conflicts
+        const MapApp = {
+            // Configuration
+            API_KEY: 'Gu-_7arBUNoEW8FMta6XI1LZry1W8IXdCzmeB7gxMog',
+            
+            // Global variables
+            platform: null,
+            map: null,
+            behavior: null,
+            ui: null,
+            polylineGroup: null,
+            markers: [],
+            points: [],
+            currentMode: 'draw',
+            decodedObjects: [], // To keep track of decoded polylines and markers
+
+            // Initialize HERE Maps when API is loaded
+            init: function() {
+                if (typeof H === 'undefined') {
+                    console.log('HERE API not loaded yet, retrying...');
+                    setTimeout(() => this.init(), 100);
+                    return;
+                }
+
+                try {
+                    // Initialize HERE Maps
+                    this.platform = new H.service.Platform({
+                        apikey: this.API_KEY
+                    });
+
+                    const defaultLayers = this.platform.createDefaultLayers({ 
+                        lg: 'CHT', 
+                        lg2: 'ENG', 
+                        size: '512', 
+                        pois: 'true' 
+                    });
+                    
+                    // Initialize map
+                    this.map = new H.Map(
+                        document.getElementById('mapContainer'),
+                        defaultLayers.vector.normal.map,
+                        {
+                            zoom: 14,
+                            center: { lat: 25.037537, lng: 121.564376 } // Taipei
+                        }
+                    );
+
+                    // Enable map interaction
+                    this.behavior = new H.mapevents.Behavior(new H.mapevents.MapEvents(this.map));
+                    this.ui = H.ui.UI.createDefault(this.map, defaultLayers);
+                    
+                    // Initialize polyline group
+                    this.polylineGroup = new H.map.Group();
+                    this.map.addObject(this.polylineGroup);
+
+                    // Add map click handler
+                    this.map.addEventListener('tap', (evt) => {
+                        if (this.currentMode !== 'draw') return;
+                        
+                        const coord = this.map.screenToGeo(
+                            evt.currentPointer.viewportX,
+                            evt.currentPointer.viewportY
+                        );
+                        
+                        this.addPoint(coord.lat, coord.lng);
+                    });
+
+                    // Initialize mode
+                    this.setMode('draw');
+                    
+                    console.log('HERE Maps initialized successfully');
+                    this.showStatus('地圖載入完成', 'success');
+                } catch (error) {
+                    console.error('Error initializing HERE Maps:', error);
+                    this.showStatus('地圖初始化失敗: ' + error.message, 'error');
+                }
+            },
+
+            // Set drawing or panning mode
+            setMode: function(mode) {
+                if (!this.map || !this.behavior) {
+                    console.log('Map not initialized yet');
+                    return;
+                }
+                
+                this.currentMode = mode;
+                document.getElementById('modeIndicator').textContent = 
+                    mode === 'draw' ? '繪製模式' : '平移模式';
+                
+                // Update button styles
+                document.getElementById('drawModeBtn').className = 
+                    mode === 'draw' ? 'button' : 'button secondary';
+                document.getElementById('panModeBtn').className = 
+                    mode === 'pan' ? 'button' : 'button secondary';
+                
+                // Enable/disable map behavior
+                if (mode === 'draw') {
+                    this.behavior.disable(H.mapevents.Behavior.Feature.PANNING);
+                    this.behavior.disable(H.mapevents.Behavior.Feature.DBL_TAP_ZOOM);
+                } else {
+                    this.behavior.enable(H.mapevents.Behavior.Feature.PANNING);
+                    this.behavior.enable(H.mapevents.Behavior.Feature.DBL_TAP_ZOOM);
+                }
+            },
+
+            // Add a point to the polyline
+            addPoint: function(lat, lng) {
+                if (!this.map) {
+                    this.showStatus('地圖尚未初始化', 'error');
+                    return;
+                }
+                
+                const point = { lat: lat, lng: lng };
+                this.points.push(point);
+                
+                // Create marker
+                const marker = new H.map.Marker(point);
+                this.markers.push(marker);
+                this.map.addObject(marker);
+                
+                this.updatePolyline();
+                this.updateCoordinatesList();
+                this.updatePointCount();
+            },
+
+            // Update the polyline display
+            updatePolyline: function() {
+                if (!this.polylineGroup) return;
+                
+                // Clear existing polyline
+                this.polylineGroup.removeAll();
+                
+                if (this.points.length > 1) {
+                    const lineString = new H.geo.LineString();
+                    this.points.forEach(point => {
+                        lineString.pushLatLngAlt(point.lat, point.lng, 0);
+                    });
+                    
+                    const polyline = new H.map.Polyline(lineString, {
+                        style: {
+                            strokeColor: '#00afaa',
+                            lineWidth: 3
+                        }
+                    });
+                    
+                    this.polylineGroup.addObject(polyline);
+                }
+            },
+
+            // Update coordinates list display
+            updateCoordinatesList: function() {
+                const list = document.getElementById('coordinatesList');
+                list.innerHTML = '';
+                
+                this.points.forEach((point, index) => {
+                    const item = document.createElement('div');
+                    item.className = 'coordinate-item';
+                    item.innerHTML = `${index + 1}: ${point.lat.toFixed(6)}, ${point.lng.toFixed(6)}`;
+                    list.appendChild(item);
+                });
+            },
+
+            // Update point count display
+            updatePointCount: function() {
+                document.getElementById('pointCount').textContent = this.points.length;
+            },
+
+            // Clear all points and polylines
+            clearPoints: function() {
+                this.points = [];
+                if (this.map && this.markers.length > 0) {
+                    this.markers.forEach(marker => this.map.removeObject(marker));
+                }
+                this.markers = [];
+                if (this.polylineGroup) {
+                    this.polylineGroup.removeAll();
+                }
+                
+                // Also clear any decoded objects
+                this.decodedObjects.forEach(obj => this.map.removeObject(obj));
+                this.decodedObjects = [];
+                
+                this.updateCoordinatesList();
+                this.updatePointCount();
+                document.getElementById('polylineOutput').value = '';
+                this.showStatus('已清除所有點', 'success');
+            },
+
+            // Encode points to flexible polyline
+            encodePolyline: function() {
+                if (this.points.length === 0) {
+                    this.showStatus('沒有點可以編碼', 'error');
+                    return;
+                }
+                
+                try {
+                    // Use HERE's built-in flexible polyline encoding
+                    const lineString = new H.geo.LineString();
+                    this.points.forEach(point => {
+                        lineString.pushLatLngAlt(point.lat, point.lng, 0);
+                    });
+                    
+                    const precision = parseInt(document.getElementById('precisionInput').value);
+                    const encoded = lineString.toFlexiblePolyline(precision);
+                    
+                    document.getElementById('polylineOutput').value = encoded;
+                    this.showStatus(`成功編碼 ${this.points.length} 個點`, 'success');
+                } catch (error) {
+                    this.showStatus('編碼錯誤: ' + error.message, 'error');
+                }
+            },
+
+            // Decode flexible polyline and display
+            decodePolyline: function() {
+                const input = document.getElementById('polylineInput').value.trim();
+                if (!input) {
+                    this.showStatus('請輸入 Flexible Polyline 字串', 'error');
+                    return;
+                }
+                
+                if (!this.map) {
+                    this.showStatus('地圖尚未初始化', 'error');
+                    return;
+                }
+                
+                try {
+                    // Clear any existing decoded objects
+                    this.decodedObjects.forEach(obj => this.map.removeObject(obj));
+                    this.decodedObjects = [];
+                    
+                    // Use HERE's built-in flexible polyline decoding
+                    const lineString = H.geo.LineString.fromFlexiblePolyline(input);
+                    
+                    // Clear existing points and markers
+                    this.clearPoints();
+                    
+                    // Extract points from lineString and add them
+                    const extractedPoints = lineString.getLatLngAltArray();
+                    for (let i = 0; i < extractedPoints.length; i += 3) {
+                        const lat = extractedPoints[i];
+                        const lng = extractedPoints[i + 1];
+                        this.addPoint(lat, lng);
+                    }
+                    
+                    // Create polyline for display
+                    const polyline = new H.map.Polyline(lineString, {
+                        style: { strokeColor: 'red', lineWidth: 4 }
+                    });
+                    
+                    // Add polyline to map
+                    this.map.addObject(polyline);
+                    this.decodedObjects.push(polyline);
+                    
+                    // Zoom to bounds
+                    const bounds = polyline.getBoundingBox();
+                    this.map.getViewModel().setLookAtData({ bounds: bounds });
+                    
+                    // Add start and end markers
+                    if (this.points.length > 0) {
+                        const startMarker = new H.map.Marker(this.points[0], {
+                            icon: new H.map.Icon('data:image/svg+xml;base64,' + btoa(`
+                                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+                                    <circle cx="12" cy="12" r="8" fill="green" stroke="white" stroke-width="2"/>
+                                    <text x="12" y="16" text-anchor="middle" fill="white" font-size="10">S</text>
+                                </svg>
+                            `), { size: { w: 24, h: 24 } })
+                        });
+                        
+                        const endMarker = new H.map.Marker(this.points[this.points.length - 1], {
+                            icon: new H.map.Icon('data:image/svg+xml;base64,' + btoa(`
+                                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+                                    <circle cx="12" cy="12" r="8" fill="red" stroke="white" stroke-width="2"/>
+                                    <text x="12" y="16" text-anchor="middle" fill="white" font-size="10">E</text>
+                                </svg>
+                            `), { size: { w: 24, h: 24 } })
+                        });
+                        
+                        this.map.addObject(startMarker);
+                        this.map.addObject(endMarker);
+                        this.decodedObjects.push(startMarker, endMarker);
+                    }
+                    
+                    this.showStatus(`成功解碼 ${this.points.length} 個點`, 'success');
+                } catch (error) {
+                    this.showStatus('解碼錯誤: ' + error.message, 'error');
+                    console.error('Decode error:', error);
+                }
+            },
+
+            // Copy polyline to clipboard
+            copyToClipboard: function() {
+                const output = document.getElementById('polylineOutput');
+                if (!output.value) {
+                    this.showStatus('沒有內容可複製', 'error');
+                    return;
+                }
+                
+                output.select();
+                document.execCommand('copy');
+                this.showStatus('已複製到剪貼簿', 'success');
+            },
+
+            // Show status message
+            showStatus: function(message, type) {
+                const statusDiv = document.getElementById('statusDiv');
+                statusDiv.innerHTML = `<div class="status ${type}">${message}</div>`;
+                setTimeout(() => {
+                    statusDiv.innerHTML = '';
+                }, 3000);
+            }
+        };
+
+        // Start initialization when page loads
+        window.addEventListener('load', () => MapApp.init());
+        
+        // Resize map when window resizes
+        window.addEventListener('resize', () => {
+            if (MapApp.map) {
+                MapApp.map.getViewPort().resize();
+            }
+        });
+    </script>
+</body>
+</html>
